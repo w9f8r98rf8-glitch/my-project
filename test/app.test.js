@@ -137,5 +137,87 @@ describe('REST API', () => {
       method: 'DELETE',
     });
     assert.equal(missingDelete.status, 404);
+
+    const missingGet = await fetch(`${baseUrl}/api/items/nonexistent`);
+    assert.equal(missingGet.status, 404);
+
+    const missingPut = await fetch(`${baseUrl}/api/items/nonexistent`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Ghost' }),
+    });
+    assert.equal(missingPut.status, 404);
+
+    const missingPatch = await fetch(`${baseUrl}/api/items/nonexistent`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Ghost' }),
+    });
+    assert.equal(missingPatch.status, 404);
+  });
+
+  it('rejects non-object bodies and invalid field types with 400', async () => {
+    const invalidPayloads = [
+      { method: 'POST', path: '/api/items', body: [] },
+      { method: 'POST', path: '/api/items', body: null },
+      { method: 'POST', path: '/api/items', body: { name: '   ' } },
+      { method: 'POST', path: '/api/items', body: { name: 123 } },
+      { method: 'POST', path: '/api/items', body: { name: 'Valid', description: 42 } },
+      { method: 'PUT', path: '/api/items/some-id', body: { description: 'Missing name' } },
+      { method: 'PATCH', path: '/api/items/some-id', body: { name: '' } },
+      { method: 'PATCH', path: '/api/items/some-id', body: { description: false } },
+    ];
+
+    for (const { method, path, body } of invalidPayloads) {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(res.status, 400, `Expected 400 for ${method} ${path} with ${JSON.stringify(body)}`);
+      const payload = await res.json();
+      assert.equal(typeof payload.error, 'string');
+    }
+  });
+
+  it('preserves insertion order, trims descriptions, and keeps createdAt on PATCH', async () => {
+    const firstRes = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alpha', description: '  First  ' }),
+    });
+    assert.equal(firstRes.status, 201);
+    const { item: first } = await firstRes.json();
+    assert.equal(first.description, 'First');
+
+    const secondRes = await fetch(`${baseUrl}/api/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Beta' }),
+    });
+    assert.equal(secondRes.status, 201);
+    const { item: second } = await secondRes.json();
+
+    const patchRes = await fetch(`${baseUrl}/api/items/${first.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alpha Prime' }),
+    });
+    assert.equal(patchRes.status, 200);
+    const { item: patched } = await patchRes.json();
+    assert.equal(patched.name, 'Alpha Prime');
+    assert.equal(patched.description, 'First');
+    assert.equal(patched.createdAt, first.createdAt);
+
+    const listRes = await fetch(`${baseUrl}/api/items`);
+    assert.equal(listRes.status, 200);
+    const { items } = await listRes.json();
+    assert.deepEqual(
+      items.map((item) => item.id),
+      [first.id, second.id],
+    );
+
+    await fetch(`${baseUrl}/api/items/${first.id}`, { method: 'DELETE' });
+    await fetch(`${baseUrl}/api/items/${second.id}`, { method: 'DELETE' });
   });
 });
