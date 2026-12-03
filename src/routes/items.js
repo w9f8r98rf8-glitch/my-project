@@ -58,7 +58,10 @@ export function createItemsRouter(store) {
     if (error) {
       return res.status(400).json({ error });
     }
-    const item = store.create(data);
+    const item = store.create({
+      ...data,
+      createdBy: req.user?.id ?? null,
+    });
     return res.status(201).json({ item });
   });
 

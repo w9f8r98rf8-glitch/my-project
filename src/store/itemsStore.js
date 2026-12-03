@@ -18,12 +18,13 @@ export function createItemsStore() {
     },
 
     /** Create and store a new item. */
-    create({ name, description = '' }) {
+    create({ name, description = '', createdBy = null }) {
       const now = new Date().toISOString();
       const item = {
         id: randomUUID(),
         name,
         description,
+        createdBy,
         createdAt: now,
         updatedAt: now,
       };
